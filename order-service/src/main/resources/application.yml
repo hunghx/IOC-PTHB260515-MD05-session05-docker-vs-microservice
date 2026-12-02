@@ -1,0 +1,52 @@
+server:
+  port: 8082
+
+spring:
+  application:
+    name: order-service
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/order_db
+    username: ${DB_USER:postgres}
+    password: ${DB_PASSWORD:postgres}
+  jpa:
+    hibernate:
+      ddl-auto: none
+    open-in-view: false
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP:localhost:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      acks: all
+      properties:
+        enable.idempotence: true
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka/}
+  instance:
+    prefer-ip-address: true
+
+app:
+  order:
+    hold-minutes: 15                 # thời gian giữ chỗ / hạn thanh toán
+    expiration-scan-ms: 30000        # chu kỳ quét đơn quá hạn
+    outbox-poll-ms: 1000             # chu kỳ relay outbox -> Kafka
+  payment:
+    webhook-secret: ${PAYMENT_WEBHOOK_SECRET:dev-secret}
+    checkout-base-url: ${PAYMENT_CHECKOUT_URL:http://localhost:8080/api/v1/payments/webhook}
+  kafka:
+    topics:
+      order-paid: order.paid
+      order-expired: order.expired
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
