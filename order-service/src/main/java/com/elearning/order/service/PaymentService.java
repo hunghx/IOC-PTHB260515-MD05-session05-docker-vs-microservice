@@ -98,6 +98,7 @@ public class PaymentService {
             }
         }
     }
+    // Giai đoạn : Promting Engineering  => Context Engineering => Agent(Skills) Harness Engineering => Loop Engineering 
 
     private String handleLatePayment(Order order, OrderItem item) {
         CoursePricing course = courseClient.getPricing(item.getCourseId());

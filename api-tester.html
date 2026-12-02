@@ -1,0 +1,739 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>E-Learning Microservices — Swagger-style API Tester</title>
+<style>
+  :root {
+    --bg: #fafafa;
+    --surface: #ffffff;
+    --text: #3b4151;
+    --muted: #6b7280;
+    --border: #d9dce3;
+    --get: #61affe;    --get-bg: rgba(97,175,254,.1);
+    --post: #49cc90;   --post-bg: rgba(73,204,144,.1);
+    --put: #fca130;    --put-bg: rgba(252,161,48,.1);
+    --delete: #f93e3e; --delete-bg: rgba(249,62,62,.1);
+    --dark: #1b1b1b;
+    --accent: #89bf04;
+    --radius: 6px;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); }
+
+  /* Topbar Swagger Style */
+  .topbar {
+    background: var(--dark); color: #fff; padding: 12px 24px;
+    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;
+    position: sticky; top: 0; z-index: 100; box-shadow: 0 2px 8px rgba(0,0,0,.2);
+  }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 18px; }
+  .brand-badge { background: var(--accent); color: #1b1b1b; font-size: 11px; padding: 2px 7px; border-radius: 10px; font-weight: 800; }
+  .topbar-controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .topbar label { font-size: 12px; color: #cbd5e1; display: flex; align-items: center; gap: 6px; }
+  .topbar input, .topbar select {
+    background: #2b2b2b; color: #fff; border: 1px solid #444; border-radius: 4px;
+    padding: 6px 10px; font-size: 13px; font-family: var(--mono);
+  }
+  .topbar input { width: 220px; }
+
+  .container { max-width: 1240px; margin: 20px auto 60px; padding: 0 20px; }
+
+  /* Info Header */
+  .info-card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 18px 22px; margin-bottom: 18px;
+  }
+  .info-card h1 { margin: 0 0 6px; font-size: 24px; display: flex; align-items: center; gap: 10px; }
+  .ver-pill { background: #7d8492; color: #fff; font-size: 11px; padding: 2px 8px; border-radius: 12px; }
+  .oas-pill { background: var(--accent); color: #fff; font-size: 11px; padding: 2px 8px; border-radius: 12px; }
+  .info-card p { margin: 4px 0 12px; color: var(--muted); font-size: 14px; }
+  .context-bar {
+    display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
+    background: #f3f5f8; padding: 10px 14px; border-radius: 4px; font-size: 12px; font-family: var(--mono);
+  }
+  .context-chip { background: #fff; border: 1px solid var(--border); padding: 4px 8px; border-radius: 4px; }
+  .context-chip b { color: #111; }
+
+  /* Automated Test Suite */
+  .suite-card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 16px 20px; margin-bottom: 22px;
+  }
+  .suite-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
+  .suite-header h2 { margin: 0; font-size: 16px; }
+  .suite-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  .btn {
+    border: none; border-radius: 4px; padding: 7px 14px; font-size: 13px; font-weight: 600;
+    cursor: pointer; transition: opacity .15s;
+  }
+  .btn:hover { opacity: .88; }
+  .btn-primary { background: #4990e2; color: #fff; }
+  .btn-green { background: #2ea44f; color: #fff; }
+  .btn-orange { background: #d97706; color: #fff; }
+  .btn-ghost { background: #eef1f5; color: var(--text); border: 1px solid var(--border); }
+  .suite-log {
+    background: #1e222a; color: #e2e8f0; font-family: var(--mono); font-size: 12px;
+    padding: 12px; border-radius: 4px; max-height: 240px; overflow-y: auto; display: none; white-space: pre-wrap;
+  }
+  .suite-log.show { display: block; }
+  .log-pass { color: #4ade80; }
+  .log-fail { color: #f87171; }
+  .log-info { color: #60a5fa; }
+
+  /* Tag / Service Group */
+  .tag-section { margin-bottom: 24px; }
+  .tag-header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 10px 4px; border-bottom: 1px solid var(--border); cursor: pointer; user-select: none;
+  }
+  .tag-title { font-size: 19px; font-weight: 700; display: flex; align-items: center; gap: 10px; }
+  .tag-desc { font-size: 13px; color: var(--muted); font-weight: 400; }
+  .tag-body { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+  .tag-section.collapsed .tag-body { display: none; }
+
+  /* Operation Block (Swagger style) */
+  .op { border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; background: var(--surface); }
+  .op.GET    { border-color: var(--get);    background: var(--get-bg); }
+  .op.POST   { border-color: var(--post);   background: var(--post-bg); }
+  .op.PUT    { border-color: var(--put);    background: var(--put-bg); }
+  .op.DELETE { border-color: var(--delete); background: var(--delete-bg); }
+
+  .op-summary {
+    display: flex; align-items: center; gap: 12px; padding: 8px 12px; cursor: pointer; user-select: none;
+  }
+  .method-badge {
+    min-width: 72px; text-align: center; color: #fff; font-weight: 700; font-size: 12px;
+    padding: 6px 0; border-radius: 3px; text-transform: uppercase;
+  }
+  .GET .method-badge    { background: var(--get); }
+  .POST .method-badge   { background: var(--post); }
+  .PUT .method-badge    { background: var(--put); }
+  .DELETE .method-badge { background: var(--delete); }
+
+  .op-path { font-family: var(--mono); font-weight: 700; font-size: 14px; color: #1f2937; }
+  .op-desc { font-size: 13px; color: #4b5563; flex: 1; }
+  .op-last-status { font-family: var(--mono); font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 10px; display: none; }
+  .status-ok  { background: #dcfce7; color: #166534; display: inline-block; }
+  .status-err { background: #fee2e2; color: #991b1b; display: inline-block; }
+
+  .op-body {
+    display: none; background: #fff; border-top: 1px solid rgba(0,0,0,.08); padding: 14px 16px;
+  }
+  .op.open .op-body { display: block; }
+
+  .section-label {
+    font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em;
+    color: var(--muted); margin: 12px 0 6px; display: flex; justify-content: space-between; align-items: center;
+  }
+  .section-label:first-child { margin-top: 0; }
+
+  .params-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 10px; }
+  .field label { display: block; font-size: 12px; font-weight: 600; margin-bottom: 4px; color: #374151; }
+  .field label span { color: var(--muted); font-weight: 400; font-family: var(--mono); font-size: 11px; }
+  .field input, .field textarea {
+    width: 100%; border: 1px solid #cbd5e1; border-radius: 4px; padding: 7px 9px;
+    font-family: var(--mono); font-size: 12.5px; background: #fff; color: #111;
+  }
+  .field textarea { min-height: 120px; resize: vertical; line-height: 1.45; }
+
+  .exec-row { display: flex; gap: 8px; align-items: center; margin-top: 12px; flex-wrap: wrap; }
+  .resp-box { margin-top: 14px; display: none; }
+  .resp-box.show { display: block; }
+  .curl-pre, .resp-pre {
+    background: #1e222a; color: #e2e8f0; padding: 10px 12px; border-radius: 4px;
+    font-family: var(--mono); font-size: 12px; overflow-x: auto; max-height: 360px; white-space: pre-wrap; word-break: break-word;
+  }
+  .resp-meta { display: flex; gap: 12px; align-items: center; font-size: 13px; margin: 8px 0 6px; font-family: var(--mono); }
+  .json-key { color: #93c5fd; }
+  .json-str { color: #86efac; }
+  .json-num { color: #fdba74; }
+  .json-bool { color: #f472b6; }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="brand">
+    <span>E-Learning Microservices UI</span>
+    <span class="brand-badge">Swagger-Style Tester</span>
+  </div>
+  <div class="topbar-controls">
+    <label>Base URL:
+      <input id="baseUrl" value="http://localhost:8080" />
+    </label>
+    <label>Preset User (X-User-Id):
+      <select id="presetUser">
+        <option value="aaaaaaaa-0000-0000-0000-000000000001">Học viên An (…0001)</option>
+        <option value="aaaaaaaa-0000-0000-0000-000000000002">Học viên Bình (…0002)</option>
+        <option value="aaaaaaaa-0000-0000-0000-000000000003">Học viên Chi (…0003)</option>
+        <option value="bbbbbbbb-0000-0000-0000-000000000001">Giảng viên Dũng (…0001)</option>
+      </select>
+    </label>
+    <label>Webhook Secret:
+      <input id="webhookSecret" value="dev-secret" style="width:120px" />
+    </label>
+  </div>
+</div>
+
+<div class="container">
+  <div class="info-card">
+    <h1>
+      Online Course Microservices API
+      <span class="ver-pill">v1.0.0</span>
+      <span class="oas-pill">Spring Boot 4 · Eureka · Redis · Kafka</span>
+    </h1>
+    <p>Giao diện kiểm thử trực tiếp 19 endpoint của 3 Core Services (<b>course-service</b>, <b>order-service</b>, <b>enrollment-service</b>) thông qua <b>API Gateway (:8080)</b>. Dữ liệu mẫu lấy từ <code>sql/init.sql</code>.</p>
+    <div class="context-bar">
+      <span class="context-chip">Last Order ID: <b id="ctxOrderId">(chưa tạo)</b></span>
+      <span class="context-chip">Last Order Code: <b id="ctxOrderCode">(chưa tạo)</b></span>
+      <span class="context-chip">Last Course ID: <b id="ctxCourseId">cccccccc-0000-0000-0000-000000000003</b></span>
+      <span class="context-chip">Last Section ID: <b id="ctxSectionId">eeeeeeee-0000-0000-0001-000000000001</b></span>
+    </div>
+  </div>
+
+  <!-- Automated E2E Test Runner -->
+  <div class="suite-card">
+    <div class="suite-header">
+      <h2>Bộ Kiểm thử Tự động (One-Click E2E Test Scenarios)</h2>
+      <div class="suite-actions">
+        <button class="btn btn-primary" onclick="runSmokeTests()">1. Smoke Test tất cả GET</button>
+        <button class="btn btn-green" onclick="runBuyAndEnrollFlow()">2. E2E: Đặt mua + Giữ chỗ + Webhook + Kafka Ghi danh</button>
+        <button class="btn btn-orange" onclick="runProgressFlow()">3. E2E: Heartbeat Redis + Complete Lesson</button>
+        <button class="btn btn-ghost" onclick="clearSuiteLog()">Xóa Log</button>
+      </div>
+    </div>
+    <div id="suiteLog" class="suite-log"></div>
+  </div>
+
+  <div id="apiRoot"></div>
+</div>
+
+<script>
+const SEED = {
+  userAn: 'aaaaaaaa-0000-0000-0000-000000000001',
+  userBinh: 'aaaaaaaa-0000-0000-0000-000000000002',
+  userChi: 'aaaaaaaa-0000-0000-0000-000000000003',
+  instructorDung: 'bbbbbbbb-0000-0000-0000-000000000001',
+  catBackend: 'dddddddd-0000-0000-0000-000000000001',
+  courseJava: 'cccccccc-0000-0000-0000-000000000001',
+  courseCohort: 'cccccccc-0000-0000-0000-000000000002',
+  courseFlash: 'cccccccc-0000-0000-0000-000000000003',
+  courseDraft: 'cccccccc-0000-0000-0000-000000000004',
+  sectionJava1: 'eeeeeeee-0000-0000-0001-000000000001',
+  lessonJava3: 'ffffffff-0000-0000-0001-000000000003',
+  orderSeed1: '99999999-0000-0000-0000-000000000001'
+};
+
+const ctx = {
+  orderId: SEED.orderSeed1,
+  orderCode: '',
+  courseId: SEED.courseFlash,
+  sectionId: SEED.sectionJava1
+};
+
+const GROUPS = [
+  {
+    name: 'course-service',
+    desc: 'Quản lý Danh mục, Khóa học, Chương, Bài học · Redis Cache-Aside · Bộ đếm chỗ trống',
+    ops: [
+      {
+        id: 'list-categories', method: 'GET', path: '/api/v1/categories',
+        desc: 'Lấy danh sách danh mục khóa học'
+      },
+      {
+        id: 'list-courses', method: 'GET', path: '/api/v1/courses',
+        desc: 'Danh sách khóa học PUBLISHED (phân trang + lọc theo danh mục)',
+        query: [
+          { name: 'categoryId', value: '', hint: 'Optional UUID (vd: ' + SEED.catBackend + ')' },
+          { name: 'page', value: '0', hint: 'Trang bắt đầu từ 0' },
+          { name: 'size', value: '10', hint: 'Số phần tử / trang' }
+        ]
+      },
+      {
+        id: 'get-course', method: 'GET', path: '/api/v1/courses/{id}',
+        desc: 'Chi tiết khóa học (Redis Cache-Aside + availableSeats realtime)',
+        pathParams: [{ name: 'id', value: SEED.courseCohort, hint: 'Course UUID' }]
+      },
+      {
+        id: 'create-course', method: 'POST', path: '/api/v1/courses',
+        desc: 'Giảng viên tạo khóa học mới (DRAFT)',
+        headers: [{ name: 'X-User-Id', value: SEED.instructorDung, usePreset: false, hint: 'Instructor UUID' }],
+        body: {
+          title: 'Kafka & Redis Thực Chiến',
+          slug: 'kafka-redis-thuc-chien-' + Math.floor(Math.random()*9000+1000),
+          description: 'Khóa học mẫu tạo từ API Tester UI',
+          price: 1800000,
+          discountPrice: 1290000,
+          categoryId: SEED.catBackend,
+          hasSeatLimit: true,
+          maxSeats: 10
+        }
+      },
+      {
+        id: 'update-course', method: 'PUT', path: '/api/v1/courses/{id}',
+        desc: 'Giảng viên cập nhật khóa học & đồng bộ sĩ số Redis',
+        pathParams: [{ name: 'id', value: SEED.courseCohort, hint: 'Course UUID' }],
+        headers: [{ name: 'X-User-Id', value: SEED.instructorDung, usePreset: false, hint: 'Instructor UUID' }],
+        body: {
+          title: 'Spring Cloud Microservices (Lớp Cohort - Updated)',
+          slug: 'spring-cloud-microservices-cohort',
+          description: 'Cập nhật mô tả & giữ nguyên giới hạn chỗ',
+          price: 3500000,
+          discountPrice: 3200000,
+          categoryId: SEED.catBackend,
+          hasSeatLimit: true,
+          maxSeats: 5
+        }
+      },
+      {
+        id: 'publish-course', method: 'POST', path: '/api/v1/courses/{id}/publish',
+        desc: 'Xuất bản khóa học (cần >= 1 bài học) & nạp bộ đếm chỗ lên Redis',
+        pathParams: [{ name: 'id', value: SEED.courseDraft, hint: 'Course UUID' }],
+        headers: [{ name: 'X-User-Id', value: SEED.instructorDung, usePreset: false, hint: 'Instructor UUID' }]
+      },
+      {
+        id: 'archive-course', method: 'POST', path: '/api/v1/courses/{id}/archive',
+        desc: 'Lưu trữ (ngừng bán) khóa học',
+        pathParams: [{ name: 'id', value: SEED.courseDraft, hint: 'Course UUID' }],
+        headers: [{ name: 'X-User-Id', value: SEED.instructorDung, usePreset: false, hint: 'Instructor UUID' }]
+      },
+      {
+        id: 'add-section', method: 'POST', path: '/api/v1/courses/{id}/sections',
+        desc: 'Thêm chương (Section) vào khóa học',
+        pathParams: [{ name: 'id', value: SEED.courseJava, hint: 'Course UUID' }],
+        headers: [{ name: 'X-User-Id', value: SEED.instructorDung, usePreset: false, hint: 'Instructor UUID' }],
+        body: { title: 'Chương mới từ UI Tester', sortOrder: 3 }
+      },
+      {
+        id: 'add-lesson', method: 'POST', path: '/api/v1/sections/{sectionId}/lessons',
+        desc: 'Thêm bài học vào chương & phát Kafka course.updated',
+        pathParams: [{ name: 'sectionId', value: SEED.sectionJava1, hint: 'Section UUID' }],
+        headers: [{ name: 'X-User-Id', value: SEED.instructorDung, usePreset: false, hint: 'Instructor UUID' }],
+        body: {
+          title: 'Bài học mới: Stream API',
+          type: 'VIDEO',
+          videoUrl: 'https://cdn.example.com/java/new.m3u8',
+          durationSec: 720,
+          preview: false,
+          sortOrder: 3
+        }
+      }
+    ]
+  },
+  {
+    name: 'order-service',
+    desc: 'Tạo Đơn hàng · Giữ chỗ 15p bằng Redis Lua Script · Outbox Pattern · Payment Webhook',
+    ops: [
+      {
+        id: 'create-order', method: 'POST', path: '/api/v1/orders',
+        desc: 'Đặt mua khóa học & Giữ chỗ nguyên tử trên Redis (TTL 15 phút)',
+        headers: [
+          { name: 'X-User-Id', value: SEED.userChi, usePreset: true, hint: 'Student UUID' },
+          { name: 'Idempotency-Key', value: 'idem-' + Date.now(), hint: 'Chống tạo đơn trùng' }
+        ],
+        body: { courseId: SEED.courseFlash }
+      },
+      {
+        id: 'list-orders', method: 'GET', path: '/api/v1/orders',
+        desc: 'Danh sách đơn hàng của học viên hiện tại',
+        headers: [{ name: 'X-User-Id', value: SEED.userAn, usePreset: true, hint: 'Student UUID' }],
+        query: [
+          { name: 'page', value: '0', hint: 'Page' },
+          { name: 'size', value: '10', hint: 'Size' }
+        ]
+      },
+      {
+        id: 'get-order', method: 'GET', path: '/api/v1/orders/{id}',
+        desc: 'Xem chi tiết 1 đơn hàng',
+        pathParams: [{ name: 'id', value: SEED.orderSeed1, hint: 'Order UUID' }],
+        headers: [{ name: 'X-User-Id', value: SEED.userAn, usePreset: true, hint: 'Student UUID' }]
+      },
+      {
+        id: 'cancel-order', method: 'POST', path: '/api/v1/orders/{id}/cancel',
+        desc: 'Hủy đơn hàng PENDING & Nhả chỗ trên Redis ngay lập tức',
+        pathParams: [{ name: 'id', value: SEED.orderSeed1, hint: 'Order UUID (dùng đơn PENDING vừa tạo)' }],
+        headers: [{ name: 'X-User-Id', value: SEED.userChi, usePreset: true, hint: 'Student UUID' }]
+      },
+      {
+        id: 'payment-webhook', method: 'POST', path: '/api/v1/payments/webhook',
+        desc: 'Giả lập Cổng thanh toán gọi Webhook -> PAID -> Outbox -> Kafka order.paid',
+        headers: [{ name: 'X-Webhook-Secret', value: 'dev-secret', useSecret: true, hint: 'Secret khớp application.yml' }],
+        body: {
+          orderCode: 'ORD-REPLACE-ME',
+          gatewayTxnId: 'VNP-' + Date.now(),
+          status: 'SUCCESS',
+          amount: 499000,
+          gateway: 'VNPAY'
+        }
+      }
+    ]
+  },
+  {
+    name: 'enrollment-service',
+    desc: 'Ghi danh tự động từ Kafka · Redis Access Cache · Heartbeat tiến độ (Write-Behind)',
+    ops: [
+      {
+        id: 'my-enrollments', method: 'GET', path: '/api/v1/enrollments/me',
+        desc: 'Danh sách khóa học đã ghi danh của tôi',
+        headers: [{ name: 'X-User-Id', value: SEED.userAn, usePreset: true, hint: 'Student UUID' }]
+      },
+      {
+        id: 'check-access', method: 'GET', path: '/api/v1/enrollments/check',
+        desc: 'Kiểm tra quyền truy cập khóa học (Redis Cache)',
+        headers: [{ name: 'X-User-Id', value: SEED.userAn, usePreset: true, hint: 'Student UUID' }],
+        query: [{ name: 'courseId', value: SEED.courseJava, hint: 'Course UUID' }]
+      },
+      {
+        id: 'get-progress', method: 'GET', path: '/api/v1/enrollments/{courseId}/progress',
+        desc: 'Xem tiến độ chi tiết (merge PostgreSQL + Redis Buffer)',
+        pathParams: [{ name: 'courseId', value: SEED.courseJava, hint: 'Course UUID' }],
+        headers: [{ name: 'X-User-Id', value: SEED.userAn, usePreset: true, hint: 'Student UUID' }]
+      },
+      {
+        id: 'heartbeat', method: 'POST', path: '/api/v1/progress/heartbeat',
+        desc: 'Gửi Heartbeat xem video (ghi Redis Hash, trả 202 Accepted)',
+        headers: [{ name: 'X-User-Id', value: SEED.userAn, usePreset: true, hint: 'Student UUID' }],
+        body: { courseId: SEED.courseJava, lessonId: SEED.lessonJava3, watchedSec: 360 }
+      },
+      {
+        id: 'complete-lesson', method: 'POST', path: '/api/v1/progress/complete',
+        desc: 'Đánh dấu hoàn thành bài học & tính lại % tiến độ',
+        headers: [{ name: 'X-User-Id', value: SEED.userAn, usePreset: true, hint: 'Student UUID' }],
+        body: { courseId: SEED.courseJava, lessonId: SEED.lessonJava3 }
+      }
+    ]
+  }
+];
+
+function renderAll() {
+  const root = document.getElementById('apiRoot');
+  root.innerHTML = '';
+  for (const g of GROUPS) {
+    const sec = document.createElement('div');
+    sec.className = 'tag-section';
+    sec.innerHTML = `
+      <div class="tag-header" onclick="this.parentElement.classList.toggle('collapsed')">
+        <div class="tag-title">${g.name} <span class="tag-desc">— ${g.desc}</span></div>
+        <span style="font-size:12px;color:#6b7280">${g.ops.length} endpoints ▾</span>
+      </div>
+      <div class="tag-body"></div>
+    `;
+    const body = sec.querySelector('.tag-body');
+    for (const op of g.ops) {
+      body.appendChild(renderOp(op));
+    }
+    root.appendChild(sec);
+  }
+}
+
+function renderOp(op) {
+  const el = document.createElement('div');
+  el.className = `op ${op.method}`;
+  el.id = `op-${op.id}`;
+
+  const paramFields = [];
+  (op.pathParams || []).forEach(p => paramFields.push(fieldHtml(op.id, 'path', p)));
+  (op.query || []).forEach(p => paramFields.push(fieldHtml(op.id, 'query', p)));
+  (op.headers || []).forEach(p => paramFields.push(fieldHtml(op.id, 'header', p)));
+
+  const bodyHtml = op.body ? `
+    <div class="section-label">
+      <span>Request Body (application/json)</span>
+      <button class="btn btn-ghost" style="padding:3px 8px;font-size:11px" onclick="formatBody('${op.id}')">Format JSON</button>
+    </div>
+    <div class="field">
+      <textarea id="body-${op.id}">${JSON.stringify(op.body, null, 2)}</textarea>
+    </div>
+  ` : '';
+
+  const helperBtn = (op.id === 'payment-webhook')
+    ? `<button class="btn btn-ghost" onclick="fillLastOrderWebhook()">Điền Order vừa tạo</button>`
+    : (op.id === 'cancel-order' || op.id === 'get-order')
+      ? `<button class="btn btn-ghost" onclick="fillLastOrderId('${op.id}')">Dùng Order ID vừa tạo</button>`
+      : (op.id === 'create-order')
+        ? `<button class="btn btn-ghost" onclick="refreshIdemKey()">Tạo Idempotency-Key mới</button>`
+        : '';
+
+  el.innerHTML = `
+    <div class="op-summary" onclick="document.getElementById('op-${op.id}').classList.toggle('open')">
+      <span class="method-badge">${op.method}</span>
+      <span class="op-path">${op.path}</span>
+      <span class="op-desc">${op.desc}</span>
+      <span class="op-last-status" id="badge-${op.id}"></span>
+    </div>
+    <div class="op-body">
+      ${paramFields.length ? `<div class="section-label"><span>Parameters & Headers</span></div><div class="params-grid">${paramFields.join('')}</div>` : ''}
+      ${bodyHtml}
+      <div class="exec-row">
+        <button class="btn btn-primary" onclick="executeOp('${op.id}')">▶ Execute</button>
+        ${helperBtn}
+        <button class="btn btn-ghost" onclick="clearResp('${op.id}')">Clear</button>
+      </div>
+      <div class="resp-box" id="resp-${op.id}">
+        <div class="section-label"><span>Curl</span></div>
+        <pre class="curl-pre" id="curl-${op.id}"></pre>
+        <div class="resp-meta" id="meta-${op.id}"></div>
+        <pre class="resp-pre" id="out-${op.id}"></pre>
+      </div>
+    </div>
+  `;
+  return el;
+}
+
+function fieldHtml(opId, kind, p) {
+  const attr = p.usePreset ? 'data-preset-user="1"' : (p.useSecret ? 'data-webhook-secret="1"' : '');
+  return `
+    <div class="field">
+      <label>${p.name} <span>(${kind}) ${p.hint || ''}</span></label>
+      <input id="param-${opId}-${kind}-${p.name}" value="${p.value || ''}" ${attr} />
+    </div>
+  `;
+}
+
+function findOp(opId) {
+  for (const g of GROUPS) for (const o of g.ops) if (o.id === opId) return o;
+}
+
+function formatBody(opId) {
+  const ta = document.getElementById(`body-${opId}`);
+  try { ta.value = JSON.stringify(JSON.parse(ta.value), null, 2); } catch (e) { alert('JSON không hợp lệ: ' + e.message); }
+}
+
+function clearResp(opId) {
+  document.getElementById(`resp-${opId}`).classList.remove('show');
+  const b = document.getElementById(`badge-${opId}`);
+  b.className = 'op-last-status'; b.textContent = '';
+}
+
+function refreshIdemKey() {
+  const el = document.getElementById('param-create-order-header-Idempotency-Key');
+  if (el) el.value = 'idem-' + Date.now() + '-' + Math.floor(Math.random()*1000);
+}
+
+function fillLastOrderId(opId) {
+  if (!ctx.orderId) return alert('Chưa có Order nào được tạo trong phiên này.');
+  document.getElementById(`param-${opId}-path-id`).value = ctx.orderId;
+}
+
+function fillLastOrderWebhook() {
+  if (!ctx.orderCode) return alert('Hãy gọi POST /api/v1/orders trước để lấy orderCode.');
+  const ta = document.getElementById('body-payment-webhook');
+  const obj = JSON.parse(ta.value);
+  obj.orderCode = ctx.orderCode;
+  obj.gatewayTxnId = 'VNP-' + Date.now();
+  if (ctx.orderAmount != null) obj.amount = ctx.orderAmount;
+  ta.value = JSON.stringify(obj, null, 2);
+}
+
+function syntaxHighlight(json) {
+  const s = typeof json === 'string' ? json : JSON.stringify(json, null, 2);
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+    .replace(/("(\\u[a-zA-Z0-9]{4}|\\[^u]|[^\\"])*"(\s*:)?|\b(true|false|null)\b|-?\d+(?:\.\d*)?(?:[eE][+\-]?\d+)?)/g, m => {
+      if (/^"/.test(m)) return /:$/.test(m) ? `<span class="json-key">${m}</span>` : `<span class="json-str">${m}</span>`;
+      if (/true|false|null/.test(m)) return `<span class="json-bool">${m}</span>`;
+      return `<span class="json-num">${m}</span>`;
+    });
+}
+
+async function executeOp(opId) {
+  const op = findOp(opId);
+  const base = document.getElementById('baseUrl').value.replace(/\/$/, '');
+  let url = base + op.path;
+
+  for (const p of (op.pathParams || [])) {
+    const val = document.getElementById(`param-${opId}-path-${p.name}`).value.trim();
+    url = url.replace(`{${p.name}}`, encodeURIComponent(val));
+  }
+  const qs = new URLSearchParams();
+  for (const p of (op.query || [])) {
+    const val = document.getElementById(`param-${opId}-query-${p.name}`).value.trim();
+    if (val !== '') qs.append(p.name, val);
+  }
+  if ([...qs].length) url += '?' + qs.toString();
+
+  const headers = {};
+  for (const p of (op.headers || [])) {
+    const val = document.getElementById(`param-${opId}-header-${p.name}`).value.trim();
+    if (val !== '') headers[p.name] = val;
+  }
+
+  let bodyStr = null;
+  if (op.body) {
+    headers['Content-Type'] = 'application/json';
+    bodyStr = document.getElementById(`body-${opId}`).value;
+  }
+
+  // Build curl command
+  let curl = `curl -X ${op.method} "${url}"`;
+  for (const [k, v] of Object.entries(headers)) curl += ` \\\n  -H "${k}: ${v}"`;
+  if (bodyStr) curl += ` \\\n  -d '${bodyStr.replace(/\s+/g, ' ')}'`;
+  document.getElementById(`curl-${opId}`).textContent = curl;
+
+  const t0 = performance.now();
+  try {
+    const res = await fetch(url, { method: op.method, headers, body: bodyStr });
+    const ms = Math.round(performance.now() - t0);
+    const text = await res.text();
+    let parsed = null;
+    try { parsed = text ? JSON.parse(text) : null; } catch {}
+
+    // Capture context for chaining
+    if (opId === 'create-order' && res.ok && parsed) {
+      ctx.orderId = parsed.id;
+      ctx.orderCode = parsed.orderCode;
+      ctx.orderAmount = parsed.totalAmount;
+      document.getElementById('ctxOrderId').textContent = ctx.orderId;
+      document.getElementById('ctxOrderCode').textContent = ctx.orderCode;
+    }
+    if (opId === 'create-course' && res.ok && parsed) {
+      ctx.courseId = parsed.id;
+      document.getElementById('ctxCourseId').textContent = ctx.courseId;
+    }
+    if (opId === 'add-section' && res.ok && parsed) {
+      ctx.sectionId = parsed.id;
+      document.getElementById('ctxSectionId').textContent = ctx.sectionId;
+    }
+
+    const ok = res.status >= 200 && res.status < 300;
+    const badge = document.getElementById(`badge-${opId}`);
+    badge.className = 'op-last-status ' + (ok ? 'status-ok' : 'status-err');
+    badge.textContent = `${res.status} · ${ms}ms`;
+
+    document.getElementById(`meta-${opId}`).innerHTML =
+      `<span class="${ok ? 'status-ok' : 'status-err'}" style="padding:2px 8px;border-radius:4px">HTTP ${res.status} ${res.statusText}</span>` +
+      `<span style="color:#6b7280">Time: ${ms} ms</span>`;
+    document.getElementById(`out-${opId}`).innerHTML = parsed !== null ? syntaxHighlight(parsed) : (text || '(Empty body)');
+    document.getElementById(`resp-${opId}`).classList.add('show');
+    return { ok, status: res.status, data: parsed, ms };
+  } catch (err) {
+    const ms = Math.round(performance.now() - t0);
+    const badge = document.getElementById(`badge-${opId}`);
+    badge.className = 'op-last-status status-err';
+    badge.textContent = 'NETWORK ERR';
+    document.getElementById(`meta-${opId}`).innerHTML = `<span class="status-err" style="padding:2px 8px;border-radius:4px">Network / CORS Error</span><span>${ms} ms</span>`;
+    document.getElementById(`out-${opId}`).textContent = err.message + '\n\nKiểm tra: API Gateway đang chạy tại ' + base + '?';
+    document.getElementById(`resp-${opId}`).classList.add('show');
+    return { ok: false, status: 0, error: err.message };
+  }
+}
+
+/* ==================== AUTOMATED E2E SCENARIOS ==================== */
+function logSuite(msg, cls = '') {
+  const box = document.getElementById('suiteLog');
+  box.classList.add('show');
+  const line = document.createElement('div');
+  if (cls) line.className = cls;
+  line.textContent = `[${new Date().toLocaleTimeString()}] ${msg}`;
+  box.appendChild(line);
+  box.scrollTop = box.scrollHeight;
+}
+function clearSuiteLog() {
+  const box = document.getElementById('suiteLog');
+  box.innerHTML = ''; box.classList.remove('show');
+}
+
+async function apiCall(method, path, headers = {}, body = null) {
+  const base = document.getElementById('baseUrl').value.replace(/\/$/, '');
+  const h = { ...headers };
+  if (body) h['Content-Type'] = 'application/json';
+  const t0 = performance.now();
+  const res = await fetch(base + path, { method, headers: h, body: body ? JSON.stringify(body) : null });
+  const ms = Math.round(performance.now() - t0);
+  const text = await res.text();
+  let data = null; try { data = text ? JSON.parse(text) : null; } catch {}
+  return { ok: res.ok, status: res.status, data, ms };
+}
+
+async function runSmokeTests() {
+  logSuite('=== BẮT ĐẦU SMOKE TEST TẤT CẢ GET APIs ===', 'log-info');
+  const tests = [
+    ['GET /api/v1/categories', '/api/v1/categories', {}],
+    ['GET /api/v1/courses', '/api/v1/courses', {}],
+    ['GET /api/v1/courses/{cohort}', `/api/v1/courses/${SEED.courseCohort}`, {}],
+    ['GET /api/v1/orders', '/api/v1/orders', { 'X-User-Id': SEED.userAn }],
+    ['GET /api/v1/orders/{seed1}', `/api/v1/orders/${SEED.orderSeed1}`, { 'X-User-Id': SEED.userAn }],
+    ['GET /api/v1/enrollments/me', '/api/v1/enrollments/me', { 'X-User-Id': SEED.userAn }],
+    ['GET /api/v1/enrollments/check', `/api/v1/enrollments/check?courseId=${SEED.courseJava}`, { 'X-User-Id': SEED.userAn }],
+    ['GET /api/v1/enrollments/{java}/progress', `/api/v1/enrollments/${SEED.courseJava}/progress`, { 'X-User-Id': SEED.userAn }]
+  ];
+  let pass = 0;
+  for (const [name, path, headers] of tests) {
+    try {
+      const r = await apiCall('GET', path, headers);
+      if (r.ok) { pass++; logSuite(`✔ PASS [${r.status} · ${r.ms}ms] ${name}`, 'log-pass'); }
+      else logSuite(`✘ FAIL [${r.status} · ${r.ms}ms] ${name} -> ${JSON.stringify(r.data)}`, 'log-fail');
+    } catch (e) {
+      logSuite(`✘ ERROR ${name} -> ${e.message}`, 'log-fail');
+    }
+  }
+  logSuite(`=== KẾT QUẢ SMOKE TEST: ${pass}/${tests.length} PASS ===`, pass === tests.length ? 'log-pass' : 'log-fail');
+}
+
+async function runBuyAndEnrollFlow() {
+  logSuite('=== E2E: ĐẶT MUA + GIỮ CHỖ REDIS + THANH TOÁN + KAFKA GHI DANH ===', 'log-info');
+  const randomUser = crypto.randomUUID();
+  const idemKey = 'e2e-' + Date.now();
+  const secret = document.getElementById('webhookSecret').value;
+
+  logSuite(`1. User mới ${randomUser} đặt mua khóa Cohort (${SEED.courseCohort})...`);
+  const ord = await apiCall('POST', '/api/v1/orders', { 'X-User-Id': randomUser, 'Idempotency-Key': idemKey }, { courseId: SEED.courseCohort });
+  if (!ord.ok) {
+    return logSuite(`✘ Tạo đơn thất bại [${ord.status}]: ${JSON.stringify(ord.data)}`, 'log-fail');
+  }
+  logSuite(`✔ Tạo đơn thành công: ${ord.data.orderCode} | seatReserved=${ord.data.seatReserved} | total=${ord.data.totalAmount}`, 'log-pass');
+
+  logSuite(`2. Gửi Webhook thanh toán SUCCESS cho ${ord.data.orderCode}...`);
+  const wh = await apiCall('POST', '/api/v1/payments/webhook', { 'X-Webhook-Secret': secret }, {
+    orderCode: ord.data.orderCode, gatewayTxnId: 'E2E-TXN-' + Date.now(), status: 'SUCCESS',
+    amount: ord.data.totalAmount, gateway: 'VNPAY'
+  });
+  if (!wh.ok) return logSuite(`✘ Webhook thất bại [${wh.status}]: ${JSON.stringify(wh.data)}`, 'log-fail');
+  logSuite(`✔ Webhook trả về: ${JSON.stringify(wh.data)}`, 'log-pass');
+
+  logSuite('3. Đợi 2 giây cho Outbox Relay -> Kafka (order.paid) -> enrollment-service...');
+  await new Promise(r => setTimeout(r, 2000));
+
+  const check = await apiCall('GET', `/api/v1/enrollments/check?courseId=${SEED.courseCohort}`, { 'X-User-Id': randomUser });
+  if (check.ok && check.data && check.data.enrolled) {
+    logSuite(`✔ PASS! Học viên đã được tự động ghi danh qua Kafka (enrollmentId=${check.data.enrollmentId})`, 'log-pass');
+  } else {
+    logSuite(`✘ Chưa thấy bản ghi ghi danh [${check.status}]: ${JSON.stringify(check.data)}`, 'log-fail');
+  }
+}
+
+async function runProgressFlow() {
+  logSuite('=== E2E: HEARTBEAT REDIS BUFFER + COMPLETE LESSON ===', 'log-info');
+  const hb = await apiCall('POST', '/api/v1/progress/heartbeat', { 'X-User-Id': SEED.userAn }, {
+    courseId: SEED.courseJava, lessonId: SEED.lessonJava3, watchedSec: 450
+  });
+  logSuite(hb.status === 202 ? `✔ Heartbeat trả về 202 Accepted (${hb.ms}ms)` : `✘ Heartbeat lỗi [${hb.status}]`, hb.status === 202 ? 'log-pass' : 'log-fail');
+
+  const p1 = await apiCall('GET', `/api/v1/enrollments/${SEED.courseJava}/progress`, { 'X-User-Id': SEED.userAn });
+  const l3 = p1.data?.lessons?.find(l => l.lessonId === SEED.lessonJava3);
+  logSuite(l3 && l3.lastWatchedSec === 450
+    ? `✔ Merge tiến độ từ Redis thành công: lessonJava3 = ${l3.lastWatchedSec}s`
+    : `✘ Không đọc được vị trí 450s từ Redis: ${JSON.stringify(p1.data)}`, l3 && l3.lastWatchedSec === 450 ? 'log-pass' : 'log-fail');
+
+  const comp = await apiCall('POST', '/api/v1/progress/complete', { 'X-User-Id': SEED.userAn }, {
+    courseId: SEED.courseJava, lessonId: SEED.lessonJava3
+  });
+  logSuite(comp.ok
+    ? `✔ Hoàn thành bài học thành công! Tiến độ khóa học hiện tại: ${comp.data.progressPercent}%`
+    : `✘ Complete lỗi [${comp.status}]: ${JSON.stringify(comp.data)}`, comp.ok ? 'log-pass' : 'log-fail');
+}
+
+// Sync Preset User & Webhook Secret across fields
+document.getElementById('presetUser').addEventListener('change', e => {
+  document.querySelectorAll('input[data-preset-user="1"]').forEach(el => el.value = e.target.value);
+});
+document.getElementById('webhookSecret').addEventListener('input', e => {
+  document.querySelectorAll('input[data-webhook-secret="1"]').forEach(el => el.value = e.target.value);
+});
+
+renderAll();
+</script>
+</body>
+</html>
